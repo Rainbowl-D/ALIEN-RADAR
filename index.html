@@ -491,28 +491,39 @@
   
     function generateRegions(n, aliens) {
       const grid = Array.from({length: n}, () => Array(n).fill(-1));
+      const regionCounts = new Array(n).fill(0);
       const frontiers = [];
+  
       aliens.forEach((col, row) => {
         grid[row][col] = row;
+        regionCounts[row] = 1;
         frontiers.push({r: row, c: col, region: row});
       });
   
       let filled = n;
       const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
       while (filled < n * n) {
-        const idx = Math.floor(Math.random() * frontiers.length);
-        const curr = frontiers[idx];
+        // 가장 작은 영역을 우선적으로 확장해 영역 크기 편차를 줄임
+        let minCount = Infinity;
+        frontiers.forEach(f => {
+          if (regionCounts[f.region] < minCount) minCount = regionCounts[f.region];
+        });
+        const candidates = frontiers.filter(f => regionCounts[f.region] <= minCount + 1);
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        const idx = frontiers.indexOf(pick);
+  
         const neighbors = [];
         for (let [dr, dc] of dirs) {
-          const nr = curr.r + dr, nc = curr.c + dc;
+          const nr = pick.r + dr, nc = pick.c + dc;
           if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] === -1) {
             neighbors.push({r: nr, c: nc});
           }
         }
         if (neighbors.length > 0) {
           const next = neighbors[Math.floor(Math.random() * neighbors.length)];
-          grid[next.r][next.c] = curr.region;
-          frontiers.push({r: next.r, c: next.c, region: curr.region});
+          grid[next.r][next.c] = pick.region;
+          regionCounts[pick.region]++;
+          frontiers.push({r: next.r, c: next.c, region: pick.region});
           filled++;
         } else {
           frontiers.splice(idx, 1);
@@ -565,6 +576,35 @@
       return count === 1;
     }
   
+    // 현재 배치된 외계인 좌표 목록이 퍼즐 규칙(행 1개, 열 1개, 색상별 1개, 대각선 1칸 이내 금지)을 완벽히 만족하는지 검증
+    function isValidFullSolution(n, grid, coords) {
+      if (coords.length !== n) return false;
+  
+      const rowUsed = new Array(n).fill(false);
+      const colUsed = new Array(n).fill(false);
+      const regUsed = new Array(n).fill(false);
+  
+      for (let i = 0; i < coords.length; i++) {
+        const {r, c} = coords[i];
+        if (r < 0 || r >= n || c < 0 || c >= n) return false;
+        if (rowUsed[r] || colUsed[c]) return false;
+        const reg = grid[r][c];
+        if (regUsed[reg]) return false;
+  
+        rowUsed[r] = true;
+        colUsed[c] = true;
+        regUsed[reg] = true;
+  
+        for (let j = i + 1; j < coords.length; j++) {
+          const other = coords[j];
+          if (Math.abs(r - other.r) <= 1 && Math.abs(c - other.c) <= 1) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+  
     async function initGame() {
       const myToken = ++generationToken;
       size = parseInt(document.getElementById('size-select').value, 10);
@@ -573,7 +613,7 @@
       isCleared = false;
       document.getElementById('check-btn').disabled = true;
       document.getElementById('board-wrapper').classList.remove('shake-board');
-      setStatus(`외계인 ${size}마리(유일해 섹터) 스캔 중...`, '#9aeb3d');
+      setStatus(`외계인 ${size}섹터 (마리) 스캔 중...`, '#9aeb3d');
   
       await new Promise(resolve => setTimeout(resolve, 0));
       if (myToken !== generationToken) return;
@@ -582,17 +622,23 @@
       let chosenGrid = null;
       let anyUniqueAliens = null;
       let anyUniqueGrid = null;
+      let fallbackAliens = null;
+      let fallbackGrid = null;
   
       const batchSize = size >= 9 ? 250 : 500;
       const maxBatches = size >= 9 ? 80 : 30;
   
-      // 1단계: 유일해 + 선택한 난이도 조건을 동시에 만족하는 판 탐색
       for (let batch = 0; batch < maxBatches; batch++) {
         if (myToken !== generationToken) return;
   
         for (let i = 0; i < batchSize; i++) {
           const aliens = generateValidAliens(size);
           const grid = generateRegions(size, aliens);
+  
+          if (!fallbackGrid) {
+            fallbackAliens = aliens;
+            fallbackGrid = grid;
+          }
   
           if (hasUniqueSolution(size, grid)) {
             if (!anyUniqueGrid) {
@@ -618,32 +664,11 @@
         await new Promise(resolve => setTimeout(resolve, 0));
       }
   
-      // 2단계: 선택한 난이도 조건이 까다로워도 '유일해'인 판은 반드시 확보
-      let safetyBatches = 0;
-      while (!chosenGrid && !anyUniqueGrid && safetyBatches < 300) {
-        if (myToken !== generationToken) return;
-        for (let i = 0; i < batchSize; i++) {
-          const aliens = generateValidAliens(size);
-          const grid = generateRegions(size, aliens);
-          if (hasUniqueSolution(size, grid)) {
-            anyUniqueAliens = aliens;
-            anyUniqueGrid = grid;
-            break;
-          }
-        }
-        if (!anyUniqueGrid) {
-          safetyBatches++;
-          await new Promise(resolve => setTimeout(resolve, 0));
-        }
-      }
+      const finalAliens = chosenAliens || anyUniqueAliens || fallbackAliens;
+      const finalGrid = chosenGrid || anyUniqueGrid || fallbackGrid;
   
-      if (!chosenGrid) {
-        chosenAliens = anyUniqueAliens;
-        chosenGrid = anyUniqueGrid;
-      }
-  
-      regionGrid = chosenGrid;
-      solutionSet = new Set(chosenAliens.map((col, row) => `${row},${col}`));
+      regionGrid = finalGrid;
+      solutionSet = new Set(finalAliens.map((col, row) => `${row},${col}`));
       userGrid = Array.from({length: size}, () => Array(size).fill('empty'));
       lockGrid = Array.from({length: size}, () => Array(size).fill('none'));
   
@@ -708,6 +733,21 @@
         return;
       }
   
+      // 1. N마리를 모두 배치했고 퍼즐 규칙을 완벽히 만족하는 유효한 해라면 정답 인정
+      if (placedAliens.length === size && isValidFullSolution(size, regionGrid, placedAliens)) {
+        for (const {r, c} of placedAliens) {
+          lockGrid[r][c] = 'found';
+          userGrid[r][c] = 'alien';
+        }
+        isCleared = true;
+        document.getElementById('check-btn').disabled = true;
+        recordWin();
+        renderBoard();
+        setStatus('🛸 완벽한 스캔! 모든 외계인을 찾아냈습니다! (+1 연속 성공)', '#39ff14');
+        return;
+      }
+  
+      // 2. 그 외에는 기존처럼 칸별 정답/오답 판정
       let hitWrongCell = false;
   
       for (const {r, c} of placedAliens) {
