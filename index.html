@@ -42,6 +42,8 @@
   }
 
   body {
+    position: relative;
+    width: 100vw;
     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: var(--bg-dark);
     background-image: 
@@ -58,6 +60,10 @@
     margin: 0;
     padding: 20px;
   }
+
+  ul{list-style: none; padding: 20px; border:1px solid rgba(57, 255, 20, 0.15); border-radius: 12px;}
+  ul > li{word-break: keep-all;}
+  ul > li:last-of-type{margin-top: 20px;}
 
   .header {
     text-align: center;
@@ -131,11 +137,15 @@
   /* 상단 새판/난이도 컨트롤 */
   .top-controls {
     display: flex;
+    width: 100%;
+    max-width: 100%;
+    padding: 20px;
     gap: 10px;
     margin-bottom: 16px;
     align-items: center;
     flex-wrap: wrap;
     justify-content: center;
+    overflow: hidden;
   }
 
   select, button {
@@ -184,8 +194,8 @@
   }
 
   .cell {
-    width: 56px;
-    height: 56px;
+    width: 35px;
+    height: 35px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -381,11 +391,21 @@
 
   <div class="rules">
     <b>1클릭:</b> X마킹 &nbsp;|&nbsp; <b>2클릭:</b> 외계인 배치(👽) &nbsp;|&nbsp; <b>3클릭:</b> 빈칸<br><br>
-    <div class="badge">게임 규칙 설명</div><br>
-    외계인은 <b>각 색상 구역마다 1개체씩</b>만 존재할 수 있습니다.<br>
-    외계인은 <b>각 가로줄 · 세로줄 (열,행) 1개체씩</b>만 존재할 수 있습니다.<br>
-    외계인이 존재하는 <b>셀의 대각선 1셀</b>에 다른 외계인이 올 수 없습니다.<br><br>
-    모든 외계인을 찾으신 뒤 <b>레이더 작동</b>을 누르세요!
+    <div class="badge">게임 규칙 설명</div>
+    <ul>
+      <li>
+        외계인은 <b>각 색상 구역마다 1개체씩</b>만 존재할 수 있습니다.
+      </li>
+      <li>
+        외계인은 <b>각 가로줄 · 세로줄 (열,행) 1개체씩</b>만 존재할 수 있습니다.
+      </li>
+      <li>
+        외계인이 존재하는 <b>셀의 대각선 1셀</b>에 다른 외계인이 올 수 없습니다.
+      </li>
+      <li>
+        모든 외계인을 찾으신 뒤 <b>레이더 작동</b>을 누르세요!
+      </li>
+    </ul>
   </div>
 
 <script>
@@ -696,7 +716,7 @@
   function renderBoard() {
     const board = document.getElementById('board');
     board.innerHTML = '';
-    board.style.gridTemplateColumns = `repeat(${size}, 56px)`;
+    board.style.gridTemplateColumns = `repeat(${size}, 35px)`;
 
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
