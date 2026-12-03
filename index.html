@@ -408,396 +408,445 @@
     </ul>
   </div>
 
-<script>
-  const SECTOR_COLORS = [
-    '#7dff6b', '#5ce1e6', '#ffde59', '#ff7eb3',
-    '#b388ff', '#ff9f43', '#70a1ff', '#ff6b6b',
-    '#d4ff47', '#ff9ef2'
-  ];
-
-  const STORAGE_KEYS = {
-    TOTAL: 'alien_radar_total_wins',
-    STREAK: 'alien_radar_current_streak'
-  };
-
-  let size = 6;
-  let regionGrid = [];
-  let solutionSet = new Set();
-
-  // 유저 입력 상태: 'empty' | 'x' | 'alien'
-  let userGrid = [];
-  // 잠금 상태: 'none' | 'found' (정답 확정) | 'miss' (체점 결과 꽝 -> 영구 비활성화)
-  let lockGrid = [];
-
-  let isCleared = false;
-
-  function loadStats() {
-    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
-    const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10);
-    updateStatsUI(total, streak);
-  }
-
-  function updateStatsUI(total, streak) {
-    document.getElementById('total-wins').textContent = total;
-    document.getElementById('current-streak').textContent = streak;
-    const streakCard = document.getElementById('streak-card');
-    if (streak > 0) {
-      streakCard.classList.add('streak-active');
-    } else {
-      streakCard.classList.remove('streak-active');
+  <script>
+    const SECTOR_COLORS = [
+      '#7dff6b', '#5ce1e6', '#ffde59', '#ff7eb3',
+      '#b388ff', '#ff9f43', '#70a1ff', '#ff6b6b',
+      '#d4ff47', '#ff9ef2'
+    ];
+  
+    const STORAGE_KEYS = {
+      TOTAL: 'alien_radar_total_wins',
+      STREAK: 'alien_radar_current_streak'
+    };
+  
+    let size = 6;
+    let regionGrid = [];
+    let solutionSet = new Set();
+  
+    // 유저 입력 상태: 'empty' | 'x' | 'alien'
+    let userGrid = [];
+    // 잠금 상태: 'none' | 'found' (정답 확정) | 'miss' (체점 결과 꽝 -> 영구 비활성화)
+    let lockGrid = [];
+  
+    let isCleared = false;
+    let generationToken = 0;
+  
+    function loadStats() {
+      const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
+      const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10);
+      updateStatsUI(total, streak);
     }
-  }
-
-  function recordWin() {
-    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10) + 1;
-    const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10) + 1;
-    localStorage.setItem(STORAGE_KEYS.TOTAL, total);
-    localStorage.setItem(STORAGE_KEYS.STREAK, streak);
-    updateStatsUI(total, streak);
-  }
-
-  function resetStreakOnMistake() {
-    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
-    localStorage.setItem(STORAGE_KEYS.STREAK, 0);
-    updateStatsUI(total, 0);
-  }
-
-  function generateValidAliens(n) {
-    const aliens = new Array(n).fill(-1);
-    function isSafe(row, col) {
-      for (let r = 0; r < row; r++) {
-        const c = aliens[r];
-        if (c === col) return false;
-        if (Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1) return false;
-      }
-      return true;
-    }
-    function solve(row) {
-      if (row === n) return true;
-      const cols = Array.from({length: n}, (_, i) => i).sort(() => Math.random() - 0.5);
-      for (let col of cols) {
-        if (isSafe(row, col)) {
-          aliens[row] = col;
-          if (solve(row + 1)) return true;
-          aliens[row] = -1;
-        }
-      }
-      return false;
-    }
-    solve(0);
-    return aliens;
-  }
-
-  function generateRegions(n, aliens) {
-    const grid = Array.from({length: n}, () => Array(n).fill(-1));
-    const frontiers = [];
-    aliens.forEach((col, row) => {
-      grid[row][col] = row;
-      frontiers.push({r: row, c: col, region: row});
-    });
-
-    let filled = n;
-    const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
-    while (filled < n * n) {
-      const idx = Math.floor(Math.random() * frontiers.length);
-      const curr = frontiers[idx];
-      const neighbors = [];
-      for (let [dr, dc] of dirs) {
-        const nr = curr.r + dr, nc = curr.c + dc;
-        if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] === -1) {
-          neighbors.push({r: nr, c: nc});
-        }
-      }
-      if (neighbors.length > 0) {
-        const next = neighbors[Math.floor(Math.random() * neighbors.length)];
-        grid[next.r][next.c] = curr.region;
-        frontiers.push({r: next.r, c: next.c, region: curr.region});
-        filled++;
+  
+    function updateStatsUI(total, streak) {
+      document.getElementById('total-wins').textContent = total;
+      document.getElementById('current-streak').textContent = streak;
+      const streakCard = document.getElementById('streak-card');
+      if (streak > 0) {
+        streakCard.classList.add('streak-active');
       } else {
-        frontiers.splice(idx, 1);
+        streakCard.classList.remove('streak-active');
       }
     }
-    return grid;
-  }
-
-  // 난이도 판별:
-  // - easy: 1칸짜리 색상 구역이 1개 이상
-  // - normal: 1칸짜리 색상 구역이 0개 (존재하지 않음)
-  function classifyDifficulty(n, grid) {
-    const regionCounts = new Array(n).fill(0);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        regionCounts[grid[r][c]]++;
-      }
+  
+    function recordWin() {
+      const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10) + 1;
+      const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10) + 1;
+      localStorage.setItem(STORAGE_KEYS.TOTAL, total);
+      localStorage.setItem(STORAGE_KEYS.STREAK, streak);
+      updateStatsUI(total, streak);
     }
-    const hasSingleCellRegion = regionCounts.some(cnt => cnt === 1);
-    return hasSingleCellRegion ? 'easy' : 'normal';
-  }
-
-  function hasUniqueSolution(n, grid) {
-    let count = 0;
-    const colsUsed = new Array(n).fill(false);
-    const regionsUsed = new Array(n).fill(false);
-    const placed = new Array(n).fill(-1);
-
-    function backtrack(r) {
-      if (count > 1) return;
-      if (r === n) {
-        count++;
-        return;
-      }
-      for (let c = 0; c < n; c++) {
-        const reg = grid[r][c];
-        if (colsUsed[c] || regionsUsed[reg]) continue;
-        if (r > 0 && Math.abs(placed[r - 1] - c) <= 1) continue;
-
-        colsUsed[c] = true;
-        regionsUsed[reg] = true;
-        placed[r] = c;
-        backtrack(r + 1);
-        colsUsed[c] = false;
-        regionsUsed[reg] = false;
-        placed[r] = -1;
-      }
+  
+    function resetStreakOnMistake() {
+      const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
+      localStorage.setItem(STORAGE_KEYS.STREAK, 0);
+      updateStatsUI(total, 0);
     }
-    backtrack(0);
-    return count === 1;
-  }
-
-  function initGame() {
-    size = parseInt(document.getElementById('size-select').value, 10);
-    const targetDiff = document.getElementById('difficulty-select').value;
-    isCleared = false;
-    document.getElementById('check-btn').disabled = false;
-    document.getElementById('board-wrapper').classList.remove('shake-board');
-    setStatus(`외계인 ${size}마리를 배치하고 레이더를 작동 시키세요.`, '#9aeb3d');
-
-    let aliens, grid, attempts = 0;
-    let fallbackAliens, fallbackGrid;
-
-    while (attempts < 1500) {
-      aliens = generateValidAliens(size);
-      grid = generateRegions(size, aliens);
-      attempts++;
-
-      if (hasUniqueSolution(size, grid)) {
-        if (classifyDifficulty(size, grid) === targetDiff) {
-          fallbackAliens = aliens;
-          fallbackGrid = grid;
+  
+    function generateValidAliens(n) {
+      const aliens = new Array(n).fill(-1);
+      function isSafe(row, col) {
+        for (let r = 0; r < row; r++) {
+          const c = aliens[r];
+          if (c === col) return false;
+          if (Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1) return false;
+        }
+        return true;
+      }
+      function solve(row) {
+        if (row === n) return true;
+        const cols = Array.from({length: n}, (_, i) => i).sort(() => Math.random() - 0.5);
+        for (let col of cols) {
+          if (isSafe(row, col)) {
+            aliens[row] = col;
+            if (solve(row + 1)) return true;
+            aliens[row] = -1;
+          }
+        }
+        return false;
+      }
+      solve(0);
+      return aliens;
+    }
+  
+    function generateRegions(n, aliens) {
+      const grid = Array.from({length: n}, () => Array(n).fill(-1));
+      const frontiers = [];
+      aliens.forEach((col, row) => {
+        grid[row][col] = row;
+        frontiers.push({r: row, c: col, region: row});
+      });
+  
+      let filled = n;
+      const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+      while (filled < n * n) {
+        const idx = Math.floor(Math.random() * frontiers.length);
+        const curr = frontiers[idx];
+        const neighbors = [];
+        for (let [dr, dc] of dirs) {
+          const nr = curr.r + dr, nc = curr.c + dc;
+          if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] === -1) {
+            neighbors.push({r: nr, c: nc});
+          }
+        }
+        if (neighbors.length > 0) {
+          const next = neighbors[Math.floor(Math.random() * neighbors.length)];
+          grid[next.r][next.c] = curr.region;
+          frontiers.push({r: next.r, c: next.c, region: curr.region});
+          filled++;
+        } else {
+          frontiers.splice(idx, 1);
+        }
+      }
+      return grid;
+    }
+  
+    // 난이도 판별:
+    // - easy: 1칸짜리 색상 구역이 1개 이상
+    // - normal: 1칸짜리 색상 구역이 0개 (존재하지 않음)
+    function classifyDifficulty(n, grid) {
+      const regionCounts = new Array(n).fill(0);
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          regionCounts[grid[r][c]]++;
+        }
+      }
+      const hasSingleCellRegion = regionCounts.some(cnt => cnt === 1);
+      return hasSingleCellRegion ? 'easy' : 'normal';
+    }
+  
+    function hasUniqueSolution(n, grid) {
+      let count = 0;
+      const colsUsed = new Array(n).fill(false);
+      const regionsUsed = new Array(n).fill(false);
+      const placed = new Array(n).fill(-1);
+  
+      function backtrack(r) {
+        if (count > 1) return;
+        if (r === n) {
+          count++;
+          return;
+        }
+        for (let c = 0; c < n; c++) {
+          const reg = grid[r][c];
+          if (colsUsed[c] || regionsUsed[reg]) continue;
+          if (r > 0 && Math.abs(placed[r - 1] - c) <= 1) continue;
+  
+          colsUsed[c] = true;
+          regionsUsed[reg] = true;
+          placed[r] = c;
+          backtrack(r + 1);
+          colsUsed[c] = false;
+          regionsUsed[reg] = false;
+          placed[r] = -1;
+        }
+      }
+      backtrack(0);
+      return count === 1;
+    }
+  
+    async function initGame() {
+      const myToken = ++generationToken;
+      size = parseInt(document.getElementById('size-select').value, 10);
+      const targetDiff = document.getElementById('difficulty-select').value;
+  
+      isCleared = false;
+      document.getElementById('check-btn').disabled = true;
+      document.getElementById('board-wrapper').classList.remove('shake-board');
+      setStatus(`외계인 ${size}마리(유일해 섹터) 스캔 중...`, '#9aeb3d');
+  
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (myToken !== generationToken) return;
+  
+      let chosenAliens = null;
+      let chosenGrid = null;
+      let anyUniqueAliens = null;
+      let anyUniqueGrid = null;
+  
+      const batchSize = size >= 9 ? 250 : 500;
+      const maxBatches = size >= 9 ? 80 : 30;
+  
+      // 1단계: 유일해 + 선택한 난이도 조건을 동시에 만족하는 판 탐색
+      for (let batch = 0; batch < maxBatches; batch++) {
+        if (myToken !== generationToken) return;
+  
+        for (let i = 0; i < batchSize; i++) {
+          const aliens = generateValidAliens(size);
+          const grid = generateRegions(size, aliens);
+  
+          if (hasUniqueSolution(size, grid)) {
+            if (!anyUniqueGrid) {
+              anyUniqueAliens = aliens;
+              anyUniqueGrid = grid;
+            }
+            if (classifyDifficulty(size, grid) === targetDiff) {
+              chosenAliens = aliens;
+              chosenGrid = grid;
+              break;
+            }
+          }
+        }
+  
+        if (chosenGrid) break;
+  
+        if (size >= 9 && anyUniqueGrid && batch >= 15) {
+          chosenAliens = anyUniqueAliens;
+          chosenGrid = anyUniqueGrid;
           break;
         }
-        if (!fallbackGrid) {
-          fallbackAliens = aliens;
-          fallbackGrid = grid;
+  
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+  
+      // 2단계: 선택한 난이도 조건이 까다로워도 '유일해'인 판은 반드시 확보
+      let safetyBatches = 0;
+      while (!chosenGrid && !anyUniqueGrid && safetyBatches < 300) {
+        if (myToken !== generationToken) return;
+        for (let i = 0; i < batchSize; i++) {
+          const aliens = generateValidAliens(size);
+          const grid = generateRegions(size, aliens);
+          if (hasUniqueSolution(size, grid)) {
+            anyUniqueAliens = aliens;
+            anyUniqueGrid = grid;
+            break;
+          }
+        }
+        if (!anyUniqueGrid) {
+          safetyBatches++;
+          await new Promise(resolve => setTimeout(resolve, 0));
         }
       }
+  
+      if (!chosenGrid) {
+        chosenAliens = anyUniqueAliens;
+        chosenGrid = anyUniqueGrid;
+      }
+  
+      regionGrid = chosenGrid;
+      solutionSet = new Set(chosenAliens.map((col, row) => `${row},${col}`));
+      userGrid = Array.from({length: size}, () => Array(size).fill('empty'));
+      lockGrid = Array.from({length: size}, () => Array(size).fill('none'));
+  
+      document.getElementById('check-btn').disabled = false;
+      setStatus(`외계인 ${size}마리를 배치하고 레이더를 작동 시키세요.`, '#9aeb3d');
+      renderBoard();
     }
-
-    regionGrid = fallbackGrid || grid;
-    const chosenAliens = fallbackAliens || aliens;
-
-    solutionSet = new Set(chosenAliens.map((col, row) => `${row},${col}`));
-    userGrid = Array.from({length: size}, () => Array(size).fill('empty'));
-    lockGrid = Array.from({length: size}, () => Array(size).fill('none'));
-
-    renderBoard();
-  }
-
-  // 잠금된 칸('miss', 'found')과 유저가 배치한 외계인('alien')은 유지하고 X 마킹만 초기화
-  function resetCurrentPuzzle() {
-    if (isCleared) return;
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (lockGrid[r][c] === 'none' && userGrid[r][c] === 'x') {
-          userGrid[r][c] = 'empty';
+  
+    // 잠금된 칸('miss', 'found')과 유저가 배치한 외계인('alien')은 유지하고 X 마킹만 초기화
+    function resetCurrentPuzzle() {
+      if (isCleared) return;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (lockGrid[r][c] === 'none' && userGrid[r][c] === 'x') {
+            userGrid[r][c] = 'empty';
+          }
         }
       }
+      renderBoard();
+      setStatus('X 마킹만 초기화했습니다. (배치한 외계인은 유지됨)', '#e8ffe8');
     }
-    renderBoard();
-    setStatus('X 마킹만 초기화했습니다. (배치한 외계인은 유지됨)', '#e8ffe8');
-  }
-
-  // 1클릭: ✕ -> 2클릭: 👽 -> 3클릭: 빈칸
-  function handleCellClick(r, c) {
-    if (isCleared || lockGrid[r][c] !== 'none') return;
-
-    const curr = userGrid[r][c];
-    if (curr === 'empty') {
-      userGrid[r][c] = 'x';
-    } else if (curr === 'x') {
-      userGrid[r][c] = 'alien';
-    } else {
-      userGrid[r][c] = 'empty';
-    }
-    renderBoard();
-  }
-
-  // 우클릭: ✕ 마킹 빠른 토글
-  function handleRightClick(e, r, c) {
-    e.preventDefault();
-    if (isCleared || lockGrid[r][c] !== 'none') return;
-
-    userGrid[r][c] = userGrid[r][c] === 'x' ? 'empty' : 'x';
-    renderBoard();
-  }
-
-  // 최종 체점 버튼 클릭 시 실행
-  function submitCheck() {
-    if (isCleared) return;
-
-    const placedAliens = [];
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (userGrid[r][c] === 'alien' || lockGrid[r][c] === 'found') {
-          placedAliens.push({r, c});
-        }
-      }
-    }
-
-    if (placedAliens.length === 0) {
-      setStatus('⚠️ 아직 배치한 외계인(👽)이 없습니다! (2번 클릭으로 배치)', '#ffde59');
-      return;
-    }
-
-    let hitWrongCell = false;
-
-    for (const {r, c} of placedAliens) {
-      if (lockGrid[r][c] === 'found') continue;
-
-      const key = `${r},${c}`;
-      if (solutionSet.has(key)) {
-        lockGrid[r][c] = 'found';
+  
+    // 1클릭: ✕ -> 2클릭: 👽 -> 3클릭: 빈칸
+    function handleCellClick(r, c) {
+      if (isCleared || lockGrid[r][c] !== 'none') return;
+  
+      const curr = userGrid[r][c];
+      if (curr === 'empty') {
+        userGrid[r][c] = 'x';
+      } else if (curr === 'x') {
         userGrid[r][c] = 'alien';
       } else {
-        lockGrid[r][c] = 'miss';
         userGrid[r][c] = 'empty';
-        hitWrongCell = true;
       }
+      renderBoard();
     }
-
-    if (hitWrongCell) {
-      resetStreakOnMistake();
+  
+    // 우클릭: ✕ 마킹 빠른 토글
+    function handleRightClick(e, r, c) {
+      e.preventDefault();
+      if (isCleared || lockGrid[r][c] !== 'none') return;
+  
+      userGrid[r][c] = userGrid[r][c] === 'x' ? 'empty' : 'x';
+      renderBoard();
     }
-
-    renderBoard();
-
-    if (hitWrongCell) {
-      const wrapper = document.getElementById('board-wrapper');
-      wrapper.classList.remove('shake-board');
-      void wrapper.offsetWidth;
-      wrapper.classList.add('shake-board');
-    }
-
-    let totalFound = 0;
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (lockGrid[r][c] === 'found') totalFound++;
-      }
-    }
-
-    if (totalFound === size && !hitWrongCell) {
-      isCleared = true;
-      document.getElementById('check-btn').disabled = true;
-      recordWin();
-      setStatus('🛸 완벽한 스캔! 모든 외계인을 찾아냈습니다! (+1 연속 성공)', '#39ff14');
-    } else if (hitWrongCell) {
-      setStatus(`🚨 외계인이 없는 구역 발견! 해당 칸이 비활성화되고 연속 성공이 초기화되었습니다. (발견한 외계인 ${totalFound}/${size})`, '#ff2a5f');
-    } else {
-      setStatus(`✅ 현재 ${totalFound}/${size}마리를 찾았습니다! 남은 외계인을 더 배치하고 체점하세요.`, '#39ff14');
-    }
-  }
-
-  function setStatus(msg, color = '#e8ffe8') {
-    const statusEl = document.getElementById('status');
-    statusEl.textContent = msg;
-    statusEl.style.color = color;
-  }
-
-  function renderBoard() {
-    const board = document.getElementById('board');
-    board.innerHTML = '';
-    board.style.gridTemplateColumns = `repeat(${size}, 35px)`;
-
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        const cell = document.createElement('div');
-        cell.className = 'cell';
-        cell.dataset.r = r;
-        cell.dataset.c = c;
-        cell.style.backgroundColor = SECTOR_COLORS[regionGrid[r][c]];
-
-        const currReg = regionGrid[r][c];
-        cell.style.borderTop = (r === 0 || regionGrid[r-1][c] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
-        cell.style.borderBottom = (r === size-1 || regionGrid[r+1][c] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
-        cell.style.borderLeft = (c === 0 || regionGrid[r][c-1] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
-        cell.style.borderRight = (c === size-1 || regionGrid[r][c+1] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
-
-        const lock = lockGrid[r][c];
-        const uState = userGrid[r][c];
-
-        if (lock === 'found') {
-          cell.classList.add('locked', 'locked-found');
-          cell.innerHTML = '<span class="alien-icon">👽</span>';
-        } else if (lock === 'miss') {
-          cell.classList.add('locked', 'locked-miss');
-          cell.innerHTML = '<span class="locked-miss-icon">✕</span>';
-        } else if (uState === 'alien') {
-          cell.innerHTML = '<span class="alien-icon">👽</span>';
-        } else if (uState === 'x') {
-          cell.innerHTML = '<span class="user-x-icon">✕</span>';
+  
+    // 최종 체점 버튼 클릭 시 실행
+    function submitCheck() {
+      if (isCleared) return;
+  
+      const placedAliens = [];
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (userGrid[r][c] === 'alien' || lockGrid[r][c] === 'found') {
+            placedAliens.push({r, c});
+          }
         }
-
-        cell.addEventListener('click', () => handleCellClick(r, c));
-        cell.addEventListener('contextmenu', (e) => handleRightClick(e, r, c));
-
-        board.appendChild(cell);
+      }
+  
+      if (placedAliens.length === 0) {
+        setStatus('⚠️ 아직 배치한 외계인(👽)이 없습니다! (2번 클릭으로 배치)', '#ffde59');
+        return;
+      }
+  
+      let hitWrongCell = false;
+  
+      for (const {r, c} of placedAliens) {
+        if (lockGrid[r][c] === 'found') continue;
+  
+        const key = `${r},${c}`;
+        if (solutionSet.has(key)) {
+          lockGrid[r][c] = 'found';
+          userGrid[r][c] = 'alien';
+        } else {
+          lockGrid[r][c] = 'miss';
+          userGrid[r][c] = 'empty';
+          hitWrongCell = true;
+        }
+      }
+  
+      if (hitWrongCell) {
+        resetStreakOnMistake();
+      }
+  
+      renderBoard();
+  
+      if (hitWrongCell) {
+        const wrapper = document.getElementById('board-wrapper');
+        wrapper.classList.remove('shake-board');
+        void wrapper.offsetWidth;
+        wrapper.classList.add('shake-board');
+      }
+  
+      let totalFound = 0;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (lockGrid[r][c] === 'found') totalFound++;
+        }
+      }
+  
+      if (totalFound === size && !hitWrongCell) {
+        isCleared = true;
+        document.getElementById('check-btn').disabled = true;
+        recordWin();
+        setStatus('🛸 완벽한 스캔! 모든 외계인을 찾아냈습니다! (+1 연속 성공)', '#39ff14');
+      } else if (hitWrongCell) {
+        setStatus(`🚨 외계인이 없는 구역 발견! 해당 칸이 비활성화되고 연속 성공이 초기화되었습니다. (발견한 외계인 ${totalFound}/${size})`, '#ff2a5f');
+      } else {
+        setStatus(`✅ 현재 ${totalFound}/${size}마리를 찾았습니다! 남은 외계인을 더 배치하고 체점하세요.`, '#39ff14');
       }
     }
-  }
-
-  function getStreakBadge(streak) {
-    if (streak <= 10) return '🌱 [외계인...이 뭐지?]';
-    if (streak < 30) return '👽 [외계인 탐색중!]';
-    if (streak < 80) return '🛸 [내가 외계인에게 간다.]';
-    if (streak < 150) return '⚡ [빛의 외계인]';
-    return '👑';
-  }
-
-  async function copyShareResult() {
-    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
-    const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10);
-    const badge = getStreakBadge(streak);
-
-    const shareText = [
-      `👽 외계인 레이더 👽`,
-      `${badge}`,
-      `총 성공: ${total}회 | 연속 성공: ${streak}회`,
-      `https://rainbowl-d.github.io/ALIEN-RADAR/`
-    ].join('\n');
-
-    const feedbackEl = document.getElementById('share-feedback');
-
-    try {
-      await navigator.clipboard.writeText(shareText);
-      feedbackEl.textContent = '✅ 클립보드에 복사되었습니다!';
-    } catch (err) {
-      // 클립보드 권한 제한 환경 대비 fallback
-      const textarea = document.createElement('textarea');
-      textarea.value = shareText;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      feedbackEl.textContent = '✅ 클립보드에 복사되었습니다!';
+  
+    function setStatus(msg, color = '#e8ffe8') {
+      const statusEl = document.getElementById('status');
+      statusEl.textContent = msg;
+      statusEl.style.color = color;
     }
-
-    setTimeout(() => {
-      feedbackEl.textContent = '';
-    }, 2000);
-  }
-
-  loadStats();
-  initGame();
-</script>
+  
+    function renderBoard() {
+      const board = document.getElementById('board');
+      board.innerHTML = '';
+      board.style.gridTemplateColumns = `repeat(${size}, 35px)`;
+  
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.style.backgroundColor = SECTOR_COLORS[regionGrid[r][c]];
+  
+          const currReg = regionGrid[r][c];
+          cell.style.borderTop = (r === 0 || regionGrid[r-1][c] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+          cell.style.borderBottom = (r === size-1 || regionGrid[r+1][c] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+          cell.style.borderLeft = (c === 0 || regionGrid[r][c-1] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+          cell.style.borderRight = (c === size-1 || regionGrid[r][c+1] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+  
+          const lock = lockGrid[r][c];
+          const uState = userGrid[r][c];
+  
+          if (lock === 'found') {
+            cell.classList.add('locked', 'locked-found');
+            cell.innerHTML = '<span class="alien-icon">👽</span>';
+          } else if (lock === 'miss') {
+            cell.classList.add('locked', 'locked-miss');
+            cell.innerHTML = '<span class="locked-miss-icon">✕</span>';
+          } else if (uState === 'alien') {
+            cell.innerHTML = '<span class="alien-icon">👽</span>';
+          } else if (uState === 'x') {
+            cell.innerHTML = '<span class="user-x-icon">✕</span>';
+          }
+  
+          cell.addEventListener('click', () => handleCellClick(r, c));
+          cell.addEventListener('contextmenu', (e) => handleRightClick(e, r, c));
+  
+          board.appendChild(cell);
+        }
+      }
+    }
+  
+    function getStreakBadge(streak) {
+      if (streak <= 10) return '🌱 [외계인...이 뭐지?]';
+      if (streak < 30) return '👽 [외계인 탐색중!]';
+      if (streak < 80) return '🛸 [내가 외계인에게 간다.]';
+      if (streak < 150) return '⚡ [빛의 외계인]';
+      return '👑';
+    }
+  
+    async function copyShareResult() {
+      const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
+      const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10);
+      const badge = getStreakBadge(streak);
+  
+      const shareText = [
+        `👽 외계인 레이더 👽`,
+        `${badge}`,
+        `총 성공: ${total}회 | 연속 성공: ${streak}회`,
+        `https://rainbowl-d.github.io/ALIEN-RADAR/`
+      ].join('\n');
+  
+      const feedbackEl = document.getElementById('share-feedback');
+  
+      try {
+        await navigator.clipboard.writeText(shareText);
+        feedbackEl.textContent = '✅ 클립보드에 복사되었습니다!';
+      } catch (err) {
+        // 클립보드 권한 제한 환경 대비 fallback
+        const textarea = document.createElement('textarea');
+        textarea.value = shareText;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        feedbackEl.textContent = '✅ 클립보드에 복사되었습니다!';
+      }
+  
+      setTimeout(() => {
+        feedbackEl.textContent = '';
+      }, 2000);
+    }
+  
+    loadStats();
+    initGame();
+  </script>
 </body>
 </html>
