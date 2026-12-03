@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALIEN RADAR // 외계인 찾기</title>
+<meta name="description" content="가로·세로·색상 구역 규칙을 추론해 숨어있는 외계인을 찾는 네온 퍼즐 게임">
+<meta name="theme-color" content="#090d0a">
+
+<!-- 외계인 이모지 파비콘 -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👽</text></svg>">
+
+<!-- 오픈그래프 (SNS / 메신저 공유 썸네일) -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="👽 외계인 레이더 (ALIEN RADAR)">
+<meta property="og:description" content="규칙을 추론해 외계인을 찾아내세요! 총 성공과 연속 성공 기록에 도전해 보세요.">
+<meta property="og:image" content="https://rainbowl-d.github.io/ALIEN-RADAR/img/thumb.png">
+
+<!-- 트위터/X 카드 -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="👽 외계인 레이더 (ALIEN RADAR)">
+<meta name="twitter:description" content="규칙을 추론해 외계인을 찾아내세요! 총 성공과 연속 성공 기록에 도전해 보세요.">
+<meta name="twitter:image" content="https://rainbowl-d.github.io/ALIEN-RADAR/img/thumb.png">
+
+<style>
+  @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+  :root {
+    --bg-dark: #090d0a;
+    --panel-bg: #111913;
+    --neon-green: #9aeb3d;
+    --chk-green: #39ff14;
+    --neon-green-dim: rgba(57, 255, 20, 0.2);
+    --danger-red: #ff2a5f;
+    --text-main: #e8ffe8;
+    --text-muted: #7a997e;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+
+  body {
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-dark);
+    background-image: 
+      radial-gradient(circle at 50% 0%, rgba(57, 255, 20, 0.14) 0%, transparent 60%),
+      linear-gradient(rgba(57, 255, 20, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(57, 255, 20, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 24px 24px, 24px 24px;
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 20px;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  .badge {
+    display: inline-block;
+    background: var(--neon-green-dim);
+    color: var(--neon-green);
+    border: 1px solid var(--neon-green);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    margin-bottom: 8px;
+    box-shadow: 0 0 10px var(--neon-green-dim);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 2.1rem;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    color: #fff;
+    text-shadow: 0 0 15px rgba(57, 255, 20, 0.6);
+  }
+
+  h1 span {
+    color: var(--neon-green);
+  }
+
+  /* 스코어보드 */
+  .stats-bar {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .stat-card {
+    background: var(--panel-bg);
+    border: 1.5px solid rgba(57, 255, 20, 0.35);
+    border-radius: 14px;
+    padding: 10px 20px;
+    text-align: center;
+    min-width: 135px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+    transition: transform 0.2s, border-color 0.2s;
+  }
+
+  .stat-card.streak-active {
+    border-color: var(--neon-green);
+    box-shadow: 0 0 15px rgba(57, 255, 20, 0.25);
+  }
+
+  .stat-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .stat-value {
+    font-size: 1.5rem;
+    font-weight: 900;
+    color: var(--neon-green);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 상단 새판/난이도 컨트롤 */
+  .top-controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  select, button {
+    padding: 10px 16px;
+    font-size: 0.95rem;
+    border-radius: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  select {
+    background: var(--panel-bg);
+    color: var(--neon-green);
+    border: 1.5px solid var(--neon-green);
+    outline: none;
+  }
+
+  button.btn-secondary {
+    background: var(--panel-bg);
+    color: var(--text-main);
+    border: 1.5px solid rgba(57, 255, 20, 0.4);
+  }
+
+  button.btn-secondary:hover {
+    border-color: var(--neon-green);
+    background: rgba(57, 255, 20, 0.08);
+  }
+
+  /* 게임 보드 */
+  .board-wrapper {
+    position: relative;
+    padding: 8px;
+    background: var(--panel-bg);
+    border-radius: 18px;
+    border: 2px solid var(--neon-green);
+    box-shadow: 0 0 30px rgba(57, 255, 20, 0.2);
+  }
+
+  #board {
+    display: grid;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: #090d0a;
+  }
+
+  .cell {
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.8rem;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .cell:not(.locked):active {
+    filter: brightness(0.9);
+  }
+
+  /* 체점에서 꽝으로 판정되어 영구 비활성화된 칸 */
+  .cell.locked-miss {
+    cursor: not-allowed;
+    filter: brightness(0.68) saturate(0.75);
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.3),
+      rgba(0, 0, 0, 0.3) 6px,
+      rgba(255, 42, 95, 0.28) 6px,
+      rgba(255, 42, 95, 0.28) 12px
+    );
+  }
+
+  /* 체점에서 정답으로 확정 잠금된 칸 */
+  .cell.locked-found {
+    cursor: default;
+    box-shadow: inset 0 0 10px 10px var(--chk-green);
+  }
+
+  .alien-icon {
+    animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    filter: drop-shadow(0 0 8px rgba(0, 0, 0, 0.45));
+  }
+
+  .user-x-icon {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: contrast(0.5);
+    font-size: 1.15rem;
+    font-weight: 900;
+    color: rgba(0, 0, 0, 0.45);
+  }
+
+  .locked-miss-icon {
+    font-size: 1.2rem;
+    font-weight: 900;
+    color: var(--danger-red);
+    text-shadow: 0 1px 3px rgba(0,0,0,0.85);
+    animation: shake 0.35s ease-in-out;
+  }
+
+  /* 하단 체점 버튼 영역 */
+  .submit-area {
+    margin-top: 18px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  button.btn-check {
+    background: var(--neon-green);
+    color: #050a06;
+    border: none;
+    padding: 12px 28px;
+    font-size: 1.05rem;
+    border-radius: 12px;
+    box-shadow: 0 0 18px rgba(57, 255, 20, 0.45);
+  }
+
+  button.btn-check:hover:not(:disabled) {
+    box-shadow: 0 0 26px rgba(57, 255, 20, 0.75);
+  }
+
+  button.btn-check:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  @keyframes popIn {
+    0% { transform: scale(0.5); opacity: 0; }
+    75% { transform: scale(1.12); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-5px) rotate(-8deg); }
+    40% { transform: translateX(5px) rotate(8deg); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+
+  @keyframes boardShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    50% { transform: translateX(6px); }
+    75% { transform: translateX(-4px); }
+  }
+
+  .shake-board {
+    animation: boardShake 0.3s ease-in-out;
+    border-color: var(--danger-red) !important;
+    box-shadow: 0 0 30px rgba(255, 42, 95, 0.5) !important;
+  }
+
+  #status {
+    margin-top: 14px;
+    font-size: 1rem;
+    font-weight: 500;
+    min-height: 26px;
+    text-align: center;
+  }
+
+  .rules {
+    margin-top: 14px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    text-align: center;
+    line-height: 1.65;
+    background: rgba(17, 25, 19, 0.85);
+    padding: 10px 18px;
+    border-radius: 12px;
+    border: 1px solid rgba(57, 255, 20, 0.15);
+  }
+
+  .rules b {
+    color: var(--neon-green);
+  }
+
+  .share-feedback {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: var(--neon-green);
+    min-height: 20px;
+    margin-top: 8px;
+  }
+
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="badge">ALIEN RADAR v3.2</div>
+    <h1>👽 외계인 <span>레이더</span></h1>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-label">총 탐사 성공</div>
+      <div class="stat-value" id="total-wins">0</div>
+    </div>
+    <div class="stat-card" id="streak-card">
+      <div class="stat-label">🔥 연속 성공</div>
+      <div class="stat-value" id="current-streak">0</div>
+    </div>
+  </div>
+
+  <div class="top-controls">
+    <select id="size-select" onchange="initGame()">
+      <option value="5">5 × 5 섹터(5마리)</option>
+      <option value="6" selected>6 × 6 섹터(6마리)</option>
+      <option value="7">7 × 7 섹터(7마리)</option>
+      <option value="8">8 × 8 섹터(8마리)</option>
+    </select>
+    <select id="difficulty-select" onchange="initGame()">
+      <option value="easy">이지</option>
+      <option value="normal" selected>노말</option>
+    </select>
+    <button class="btn-secondary" onclick="resetCurrentPuzzle()">↺ 마킹 지우기</button>
+    <button class="btn-secondary" onclick="initGame()">⚡ 새 판 생성</button>
+  </div>
+
+  <div id="status"></div>
+
+  <div class="board-wrapper" id="board-wrapper">
+    <div id="board"></div>
+  </div>
+
+  <div class="submit-area">
+    <button class="btn-check" id="check-btn" onclick="submitCheck()">🛰️ 레이더 작동</button>
+  </div>
+  <div class="submit-area">
+    <button class="btn-secondary" onclick="copyShareResult()">📋 성과 공유</button>
+  </div>
+  <div class="share-feedback" id="share-feedback"></div>
+
+  <div class="rules">
+    <b>1클릭:</b> X마킹 &nbsp;|&nbsp; <b>2클릭:</b> 외계인 배치(👽) &nbsp;|&nbsp; <b>3클릭:</b> 빈칸<br><br>
+    <div class="badge">게임 규칙 설명</div><br>
+    외계인은 <b>각 색상 구역마다 1개체씩</b>만 존재할 수 있습니다.<br>
+    외계인은 <b>각 가로줄 · 세로줄 (열,행) 1개체씩</b>만 존재할 수 있습니다.<br>
+    외계인이 존재하는 <b>셀의 대각선 1셀</b>에 다른 외계인이 올 수 없습니다.<br><br>
+    모든 외계인을 찾으신 뒤 <b>레이더 작동</b>을 누르세요!
+  </div>
+
+<script>
+  const SECTOR_COLORS = [
+    '#7dff6b', '#5ce1e6', '#ffde59', '#ff7eb3',
+    '#b388ff', '#ff9f43', '#70a1ff', '#ff6b6b'
+  ];
+
+  const STORAGE_KEYS = {
+    TOTAL: 'alien_radar_total_wins',
+    STREAK: 'alien_radar_current_streak'
+  };
+
+  let size = 6;
+  let regionGrid = [];
+  let solutionSet = new Set();
+
+  // 유저 입력 상태: 'empty' | 'x' | 'alien'
+  let userGrid = [];
+  // 잠금 상태: 'none' | 'found' (정답 확정) | 'miss' (체점 결과 꽝 -> 영구 비활성화)
+  let lockGrid = [];
+
+  let isCleared = false;
+
+  function loadStats() {
+    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
+    const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10);
+    updateStatsUI(total, streak);
+  }
+
+  function updateStatsUI(total, streak) {
+    document.getElementById('total-wins').textContent = total;
+    document.getElementById('current-streak').textContent = streak;
+    const streakCard = document.getElementById('streak-card');
+    if (streak > 0) {
+      streakCard.classList.add('streak-active');
+    } else {
+      streakCard.classList.remove('streak-active');
+    }
+  }
+
+  function recordWin() {
+    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10) + 1;
+    const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10) + 1;
+    localStorage.setItem(STORAGE_KEYS.TOTAL, total);
+    localStorage.setItem(STORAGE_KEYS.STREAK, streak);
+    updateStatsUI(total, streak);
+  }
+
+  function resetStreakOnMistake() {
+    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
+    localStorage.setItem(STORAGE_KEYS.STREAK, 0);
+    updateStatsUI(total, 0);
+  }
+
+  function generateValidAliens(n) {
+    const aliens = new Array(n).fill(-1);
+    function isSafe(row, col) {
+      for (let r = 0; r < row; r++) {
+        const c = aliens[r];
+        if (c === col) return false;
+        if (Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1) return false;
+      }
+      return true;
+    }
+    function solve(row) {
+      if (row === n) return true;
+      const cols = Array.from({length: n}, (_, i) => i).sort(() => Math.random() - 0.5);
+      for (let col of cols) {
+        if (isSafe(row, col)) {
+          aliens[row] = col;
+          if (solve(row + 1)) return true;
+          aliens[row] = -1;
+        }
+      }
+      return false;
+    }
+    solve(0);
+    return aliens;
+  }
+
+  function generateRegions(n, aliens) {
+    const grid = Array.from({length: n}, () => Array(n).fill(-1));
+    const frontiers = [];
+    aliens.forEach((col, row) => {
+      grid[row][col] = row;
+      frontiers.push({r: row, c: col, region: row});
+    });
+
+    let filled = n;
+    const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+    while (filled < n * n) {
+      const idx = Math.floor(Math.random() * frontiers.length);
+      const curr = frontiers[idx];
+      const neighbors = [];
+      for (let [dr, dc] of dirs) {
+        const nr = curr.r + dr, nc = curr.c + dc;
+        if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] === -1) {
+          neighbors.push({r: nr, c: nc});
+        }
+      }
+      if (neighbors.length > 0) {
+        const next = neighbors[Math.floor(Math.random() * neighbors.length)];
+        grid[next.r][next.c] = curr.region;
+        frontiers.push({r: next.r, c: next.c, region: curr.region});
+        filled++;
+      } else {
+        frontiers.splice(idx, 1);
+      }
+    }
+    return grid;
+  }
+
+  // 난이도 판별:
+  // - easy: 1칸짜리 색상 구역이 1개 이상
+  // - normal: 1칸짜리 색상 구역이 0개 (존재하지 않음)
+  function classifyDifficulty(n, grid) {
+    const regionCounts = new Array(n).fill(0);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        regionCounts[grid[r][c]]++;
+      }
+    }
+    const hasSingleCellRegion = regionCounts.some(cnt => cnt === 1);
+    return hasSingleCellRegion ? 'easy' : 'normal';
+  }
+
+  function hasUniqueSolution(n, grid) {
+    let count = 0;
+    const colsUsed = new Array(n).fill(false);
+    const regionsUsed = new Array(n).fill(false);
+    const placed = new Array(n).fill(-1);
+
+    function backtrack(r) {
+      if (count > 1) return;
+      if (r === n) {
+        count++;
+        return;
+      }
+      for (let c = 0; c < n; c++) {
+        const reg = grid[r][c];
+        if (colsUsed[c] || regionsUsed[reg]) continue;
+        if (r > 0 && Math.abs(placed[r - 1] - c) <= 1) continue;
+
+        colsUsed[c] = true;
+        regionsUsed[reg] = true;
+        placed[r] = c;
+        backtrack(r + 1);
+        colsUsed[c] = false;
+        regionsUsed[reg] = false;
+        placed[r] = -1;
+      }
+    }
+    backtrack(0);
+    return count === 1;
+  }
+
+  function initGame() {
+    size = parseInt(document.getElementById('size-select').value, 10);
+    const targetDiff = document.getElementById('difficulty-select').value;
+    isCleared = false;
+    document.getElementById('check-btn').disabled = false;
+    document.getElementById('board-wrapper').classList.remove('shake-board');
+    setStatus(`외계인 ${size}마리를 배치하고 레이더를 작동 시키세요.`, '#9aeb3d');
+
+    let aliens, grid, attempts = 0;
+    let fallbackAliens, fallbackGrid;
+
+    while (attempts < 1500) {
+      aliens = generateValidAliens(size);
+      grid = generateRegions(size, aliens);
+      attempts++;
+
+      if (hasUniqueSolution(size, grid)) {
+        if (classifyDifficulty(size, grid) === targetDiff) {
+          fallbackAliens = aliens;
+          fallbackGrid = grid;
+          break;
+        }
+        if (!fallbackGrid) {
+          fallbackAliens = aliens;
+          fallbackGrid = grid;
+        }
+      }
+    }
+
+    regionGrid = fallbackGrid || grid;
+    const chosenAliens = fallbackAliens || aliens;
+
+    solutionSet = new Set(chosenAliens.map((col, row) => `${row},${col}`));
+    userGrid = Array.from({length: size}, () => Array(size).fill('empty'));
+    lockGrid = Array.from({length: size}, () => Array(size).fill('none'));
+
+    renderBoard();
+  }
+
+  // 잠금된 칸('miss', 'found')과 유저가 배치한 외계인('alien')은 유지하고 X 마킹만 초기화
+  function resetCurrentPuzzle() {
+    if (isCleared) return;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (lockGrid[r][c] === 'none' && userGrid[r][c] === 'x') {
+          userGrid[r][c] = 'empty';
+        }
+      }
+    }
+    renderBoard();
+    setStatus('X 마킹만 초기화했습니다. (배치한 외계인은 유지됨)', '#e8ffe8');
+  }
+
+  // 1클릭: ✕ -> 2클릭: 👽 -> 3클릭: 빈칸
+  function handleCellClick(r, c) {
+    if (isCleared || lockGrid[r][c] !== 'none') return;
+
+    const curr = userGrid[r][c];
+    if (curr === 'empty') {
+      userGrid[r][c] = 'x';
+    } else if (curr === 'x') {
+      userGrid[r][c] = 'alien';
+    } else {
+      userGrid[r][c] = 'empty';
+    }
+    renderBoard();
+  }
+
+  // 우클릭: ✕ 마킹 빠른 토글
+  function handleRightClick(e, r, c) {
+    e.preventDefault();
+    if (isCleared || lockGrid[r][c] !== 'none') return;
+
+    userGrid[r][c] = userGrid[r][c] === 'x' ? 'empty' : 'x';
+    renderBoard();
+  }
+
+  // 최종 체점 버튼 클릭 시 실행
+  function submitCheck() {
+    if (isCleared) return;
+
+    const placedAliens = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (userGrid[r][c] === 'alien' || lockGrid[r][c] === 'found') {
+          placedAliens.push({r, c});
+        }
+      }
+    }
+
+    if (placedAliens.length === 0) {
+      setStatus('⚠️ 아직 배치한 외계인(👽)이 없습니다! (2번 클릭으로 배치)', '#ffde59');
+      return;
+    }
+
+    let hitWrongCell = false;
+
+    for (const {r, c} of placedAliens) {
+      if (lockGrid[r][c] === 'found') continue;
+
+      const key = `${r},${c}`;
+      if (solutionSet.has(key)) {
+        lockGrid[r][c] = 'found';
+        userGrid[r][c] = 'alien';
+      } else {
+        lockGrid[r][c] = 'miss';
+        userGrid[r][c] = 'empty';
+        hitWrongCell = true;
+      }
+    }
+
+    if (hitWrongCell) {
+      resetStreakOnMistake();
+    }
+
+    renderBoard();
+
+    if (hitWrongCell) {
+      const wrapper = document.getElementById('board-wrapper');
+      wrapper.classList.remove('shake-board');
+      void wrapper.offsetWidth;
+      wrapper.classList.add('shake-board');
+    }
+
+    let totalFound = 0;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (lockGrid[r][c] === 'found') totalFound++;
+      }
+    }
+
+    if (totalFound === size && !hitWrongCell) {
+      isCleared = true;
+      document.getElementById('check-btn').disabled = true;
+      recordWin();
+      setStatus('🛸 완벽한 스캔! 모든 외계인을 찾아냈습니다! (+1 연속 성공)', '#39ff14');
+    } else if (hitWrongCell) {
+      setStatus(`🚨 외계인이 없는 구역 발견! 해당 칸이 비활성화되고 연속 성공이 초기화되었습니다. (발견한 외계인 ${totalFound}/${size})`, '#ff2a5f');
+    } else {
+      setStatus(`✅ 현재 ${totalFound}/${size}마리를 찾았습니다! 남은 외계인을 더 배치하고 체점하세요.`, '#39ff14');
+    }
+  }
+
+  function setStatus(msg, color = '#e8ffe8') {
+    const statusEl = document.getElementById('status');
+    statusEl.textContent = msg;
+    statusEl.style.color = color;
+  }
+
+  function renderBoard() {
+    const board = document.getElementById('board');
+    board.innerHTML = '';
+    board.style.gridTemplateColumns = `repeat(${size}, 56px)`;
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.r = r;
+        cell.dataset.c = c;
+        cell.style.backgroundColor = SECTOR_COLORS[regionGrid[r][c]];
+
+        const currReg = regionGrid[r][c];
+        cell.style.borderTop = (r === 0 || regionGrid[r-1][c] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+        cell.style.borderBottom = (r === size-1 || regionGrid[r+1][c] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+        cell.style.borderLeft = (c === 0 || regionGrid[r][c-1] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+        cell.style.borderRight = (c === size-1 || regionGrid[r][c+1] !== currReg) ? '2.5px solid #090d0a' : '1px solid rgba(9,13,10,0.25)';
+
+        const lock = lockGrid[r][c];
+        const uState = userGrid[r][c];
+
+        if (lock === 'found') {
+          cell.classList.add('locked', 'locked-found');
+          cell.innerHTML = '<span class="alien-icon">👽</span>';
+        } else if (lock === 'miss') {
+          cell.classList.add('locked', 'locked-miss');
+          cell.innerHTML = '<span class="locked-miss-icon">✕</span>';
+        } else if (uState === 'alien') {
+          cell.innerHTML = '<span class="alien-icon">👽</span>';
+        } else if (uState === 'x') {
+          cell.innerHTML = '<span class="user-x-icon">✕</span>';
+        }
+
+        cell.addEventListener('click', () => handleCellClick(r, c));
+        cell.addEventListener('contextmenu', (e) => handleRightClick(e, r, c));
+
+        board.appendChild(cell);
+      }
+    }
+  }
+
+  function getStreakBadge(streak) {
+    if (streak <= 10) return '🌱 [외계인...이 뭐지?]';
+    if (streak < 30) return '👽 [외계인 탐색중!]';
+    if (streak < 80) return '🛸 [내가 외계인에게 간다.]';
+    if (streak < 150) return '⚡ [빛의 외계인]';
+    return '👑';
+  }
+
+  async function copyShareResult() {
+    const total = parseInt(localStorage.getItem(STORAGE_KEYS.TOTAL) || '0', 10);
+    const streak = parseInt(localStorage.getItem(STORAGE_KEYS.STREAK) || '0', 10);
+    const badge = getStreakBadge(streak);
+
+    const shareText = [
+      `👽 외계인 레이더 👽`,
+      `${badge}`,
+      `총 성공: ${total}회 | 연속 성공: ${streak}회`,
+      `https://rainbowl-d.github.io/ALIEN-RADAR/`
+    ].join('\n');
+
+    const feedbackEl = document.getElementById('share-feedback');
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      feedbackEl.textContent = '✅ 클립보드에 복사되었습니다!';
+    } catch (err) {
+      // 클립보드 권한 제한 환경 대비 fallback
+      const textarea = document.createElement('textarea');
+      textarea.value = shareText;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      feedbackEl.textContent = '✅ 클립보드에 복사되었습니다!';
+    }
+
+    setTimeout(() => {
+      feedbackEl.textContent = '';
+    }, 2000);
+  }
+
+  loadStats();
+  initGame();
+</script>
+</body>
+</html>
